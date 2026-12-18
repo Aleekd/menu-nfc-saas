@@ -1,6 +1,12 @@
 import { redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import { getSession } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { evaluarSuscripcion } from "@/lib/subscription";
+import {
+  SuperadminConsole,
+  type LocalAdminItem,
+  type StickerAdminItem,
+} from "@/components/panel/SuperadminConsole";
 
 export const instant = false;
 
@@ -13,24 +19,71 @@ export default async function SuperadminPage() {
     redirect("/panel");
   }
 
-  return (
-    <section className="flex min-h-64 flex-col items-start justify-center gap-2 rounded-2xl border border-[#27272A] bg-[#111113] p-6 sm:p-8">
-      <div className="mb-1 flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#27272A] bg-[#18181B] text-[#A1A1AA]">
-        <ShieldCheck
-          aria-hidden="true"
-          className="h-4 w-4"
-          strokeWidth={1.75}
-        />
-      </div>
-      <h2 className="text-[15px] leading-5 font-semibold tracking-[-0.15px] text-[#FAFAFA]">
-        Consola de Superadministrador
-      </h2>
-      <p className="max-w-prose text-sm leading-5 text-[#A1A1AA] text-pretty">
-        Sección exclusiva para el dueño de la plataforma. En el Sprint 3 aquí
-        administrarás el alta de locales, usuarios (&lt;slug&gt;-adm /
-        &lt;slug&gt;-ger), renovación de suscripciones (+1/+12 meses) y control
-        de stickers y 3 repuestos gratuitos.
-      </p>
-    </section>
-  );
+  const [localesRaw, stickersRaw] = await Promise.all([
+    db.local.findMany({
+      orderBy: { creadoEn: "desc" },
+      include: {
+        usuarios: {
+          orderBy: { rol: "asc" },
+          select: {
+            id: true,
+            username: true,
+            rol: true,
+            tokenVersion: true,
+            activo: true,
+          },
+        },
+        stickers: {
+          orderBy: { creadoEn: "desc" },
+          select: {
+            id: true,
+            codigoSlug: true,
+            estado: true,
+            tipoAsignacion: true,
+          },
+        },
+      },
+    }),
+    db.stickerNfc.findMany({
+      orderBy: { creadoEn: "desc" },
+      include: {
+        local: {
+          select: { id: true, nombre: true, slug: true },
+        },
+      },
+    }),
+  ]);
+
+  const locales: LocalAdminItem[] = localesRaw.map((local) => {
+    const resumen = evaluarSuscripcion(
+      local.fechaVencimiento,
+      local.estadoSuscripcion
+    );
+
+    return {
+      id: local.id,
+      nombre: local.nombre,
+      slug: local.slug,
+      estadoEfectivo: resumen.estadoEfectivo,
+      etiquetaTiempo: resumen.etiquetaTiempo,
+      fechaVencimientoIso: local.fechaVencimiento.toISOString(),
+      stickersContratados: local.stickersContratados,
+      repuestosGratuitosTotales: local.repuestosGratuitosTotales,
+      repuestosGratuitosUsados: local.repuestosGratuitosUsados,
+      usuarios: local.usuarios,
+      stickers: local.stickers,
+    };
+  });
+
+  const stickers: StickerAdminItem[] = stickersRaw.map((st) => ({
+    id: st.id,
+    codigoSlug: st.codigoSlug,
+    estado: st.estado,
+    tipoAsignacion: st.tipoAsignacion,
+    localId: st.localId,
+    localNombre: st.local?.nombre ?? null,
+    localSlug: st.local?.slug ?? null,
+  }));
+
+  return <SuperadminConsole locales={locales} stickers={stickers} />;
 }
