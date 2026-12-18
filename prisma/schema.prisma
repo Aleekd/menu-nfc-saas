@@ -1,0 +1,165 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RolUsuario {
+  SUPERADMIN
+  ADMINISTRADOR
+  GERENTE
+}
+
+enum EstadoSuscripcion {
+  ACTIVA
+  PERIODO_GRACIA
+  SUSPENDIDA
+}
+
+enum TemaMenu {
+  BLANCO
+  OSCURO
+}
+
+enum TipoImagenCategoria {
+  COMIDA
+  ENTRADAS
+  BEBIDAS
+  POSTRES
+}
+
+enum EstadoSticker {
+  DISPONIBLE_STOCK
+  ASIGNADO
+  DESACTIVADO
+}
+
+enum TipoAsignacionSticker {
+  CONTRATADO
+  REPUESTO_GRATIS
+  REPUESTO_EXTRA
+}
+
+model Local {
+  id                        String            @id @default(cuid())
+  slug                      String            @unique
+  nombre                    String
+  temaMenu                  TemaMenu          @default(OSCURO)
+  estadoSuscripcion         EstadoSuscripcion @default(ACTIVA)
+  fechaVencimiento          DateTime
+  stickersContratados       Int               @default(10)
+  repuestosGratuitosTotales Int               @default(3)
+  repuestosGratuitosUsados  Int               @default(0)
+  activo                    Boolean           @default(true)
+  creadoEn                  DateTime          @default(now())
+
+  usuarios                  Usuario[]
+  stickers                  StickerNfc[]
+  categorias                Categoria[]
+  subcategorias             Subcategoria[]
+  productos                 Producto[]
+  promociones               Promocion[]
+}
+
+model Usuario {
+  id           String     @id @default(cuid())
+  localId      String?
+  local        Local?     @relation(fields: [localId], references: [id], onDelete: Cascade)
+  username     String     @unique
+  passwordHash String
+  rol          RolUsuario
+  tokenVersion Int        @default(1)
+  activo       Boolean    @default(true)
+  creadoEn     DateTime   @default(now())
+
+  @@index([localId])
+}
+
+model StickerNfc {
+  id             String                 @id @default(cuid())
+  codigoSlug     String                 @unique
+  localId        String?
+  local          Local?                 @relation(fields: [localId], references: [id])
+  tipoAsignacion TipoAsignacionSticker?
+  estado         EstadoSticker          @default(DISPONIBLE_STOCK)
+  creadoEn       DateTime               @default(now())
+
+  @@index([localId])
+}
+
+model Categoria {
+  id                String              @id @default(cuid())
+  localId           String
+  local             Local               @relation(fields: [localId], references: [id], onDelete: Cascade)
+  nombre            String
+  tipoImagenDefault TipoImagenCategoria
+  orden             Int                 @default(0)
+  activa            Boolean             @default(true)
+
+  subcategorias     Subcategoria[]
+  productos         Producto[]
+
+  @@index([localId])
+}
+
+model Subcategoria {
+  id                String               @id @default(cuid())
+  localId           String
+  local             Local                @relation(fields: [localId], references: [id], onDelete: Cascade)
+  categoriaId       String
+  categoria         Categoria            @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  nombre            String
+  tipoImagenDefault TipoImagenCategoria?
+  orden             Int                  @default(0)
+  activa            Boolean              @default(true)
+
+  productos         Producto[]
+
+  @@index([localId])
+  @@index([categoriaId])
+}
+
+model Producto {
+  id             String        @id @default(cuid())
+  localId        String
+  local          Local         @relation(fields: [localId], references: [id], onDelete: Cascade)
+  categoriaId    String
+  categoria      Categoria     @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+  subcategoriaId String?
+  subcategoria   Subcategoria? @relation(fields: [subcategoriaId], references: [id], onDelete: SetNull)
+  nombre         String
+  descripcion    String?
+  precio         Decimal       @db.Decimal(10, 2)
+  imagenUrl      String?
+  disponible     Boolean       @default(true)
+  orden          Int           @default(0)
+
+  @@index([localId])
+  @@index([categoriaId])
+  @@index([subcategoriaId])
+}
+
+model Promocion {
+  id             String   @id @default(cuid())
+  localId        String
+  local          Local    @relation(fields: [localId], references: [id], onDelete: Cascade)
+  titulo         String
+  descripcion    String?
+  etiquetaPrecio String?
+  imagenUrl      String?
+  diasSemana     String[]
+  activa         Boolean  @default(true)
+  orden          Int      @default(0)
+
+  @@index([localId])
+}
