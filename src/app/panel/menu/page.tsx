@@ -15,7 +15,7 @@ import {
   SelectorLocalSuperadmin,
   type LocalCardSuperadmin,
 } from "@/components/panel/SelectorLocalSuperadmin";
-
+import { RedesYQrLocalCard } from "@/components/panel/RedesYQrLocalCard";
 export const instant = false;
 
 interface MenuPageProps {
@@ -117,7 +117,17 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
     await Promise.all([
       db.local.findUnique({
         where: { id: localIdObjetivo },
-        select: { id: true, nombre: true, slug: true, temaMenu: true },
+        select: {
+          id: true,
+          nombre: true,
+          slug: true,
+          temaMenu: true,
+          instagramUrl: true,
+          facebookUrl: true,
+          googleMapsUrl: true,
+          accesoQrActivo: true,
+          codigoQr: true,
+        },
       }),
       db.categoria.findMany({
         where: { localId: localIdObjetivo },
@@ -198,14 +208,33 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
   }));
 
   return (
+  <div className="flex flex-col gap-6">
     <MenuManager
       key={local.id}
-      local={local}
+      local={{
+        id: local.id,
+        nombre: local.nombre,
+        slug: local.slug,
+        temaMenu: local.temaMenu,
+      }}
       categorias={categorias}
       productos={productos}
       promociones={promociones}
       esSuperadmin={esSuperadmin}
       localesDisponibles={localesDisponibles}
     />
-  );
+
+    <RedesYQrLocalCard
+      key={`redes-qr-${local.id}`}
+      localId={local.id}
+      localNombre={local.nombre}
+      localSlug={local.slug}
+      instagramUrlInicial={local.instagramUrl}
+      facebookUrlInicial={local.facebookUrl}
+      googleMapsUrlInicial={local.googleMapsUrl}
+      accesoQrActivo={local.accesoQrActivo}
+      codigoQr={local.codigoQr}
+    />
+  </div>
+);
 }

@@ -14,6 +14,7 @@ import {
   Nfc,
   Palette,
   Plus,
+  QrCode,
   Search,
   Store,
   UtensilsCrossed,
@@ -30,6 +31,7 @@ import {
   PLANTILLA_DEFAULT_ID,
   obtenerNombrePlantilla,
 } from "@/lib/plantillas";
+import { ModalQrSuperadmin } from "./ModalQrSuperadmin";
 
 export interface UsuarioAdminItem {
   id: string;
@@ -51,6 +53,8 @@ export interface LocalAdminItem {
   nombre: string;
   slug: string;
   plantillaMenu: string;
+  accesoQrActivo: boolean;
+  codigoQr: string | null;
   estadoEfectivo: EstadoSuscripcion;
   etiquetaTiempo: string;
   fechaVencimientoIso: string;
@@ -138,11 +142,11 @@ export function SuperadminConsole({
   const [tab, setTab] = useState<"locales" | "stickers">("locales");
   const [busquedaLocal, setBusquedaLocal] = useState("");
   const [filtroEstado, setFiltroEstado] = useState<"ALL" | EstadoSuscripcion>(
-    "ALL"
+    "ALL",
   );
   const [busquedaSticker, setBusquedaSticker] = useState("");
   const [filtroSticker, setFiltroSticker] = useState<"ALL" | EstadoSticker>(
-    "ALL"
+    "ALL",
   );
 
   // Feedback global y estados de carga por acción
@@ -169,7 +173,7 @@ export function SuperadminConsole({
 
   // Modal 2: Restablecer credenciales
   const [localCredencialesId, setLocalCredencialesId] = useState<string | null>(
-    null
+    null,
   );
   const [usuarioSelId, setUsuarioSelId] = useState("");
   const [credUsername, setCredUsername] = useState("");
@@ -201,19 +205,22 @@ export function SuperadminConsole({
   const [plCargando, setPlCargando] = useState(false);
   const [plError, setPlError] = useState<string | null>(null);
 
+  // Modal 6: Código QR único de un local
+  const [localQrId, setLocalQrId] = useState<string | null>(null);
+
   // KPIs calculados en tiempo real
   const kpis = useMemo(() => {
     const localesActivos = locales.filter(
-      (l) => l.estadoEfectivo === "ACTIVA"
+      (l) => l.estadoEfectivo === "ACTIVA",
     ).length;
     const localesGracia = locales.filter(
-      (l) => l.estadoEfectivo === "PERIODO_GRACIA"
+      (l) => l.estadoEfectivo === "PERIODO_GRACIA",
     ).length;
     const stickersStock = stickers.filter(
-      (s) => s.estado === "DISPONIBLE_STOCK"
+      (s) => s.estado === "DISPONIBLE_STOCK",
     ).length;
     const stickersAsignados = stickers.filter(
-      (s) => s.estado === "ASIGNADO"
+      (s) => s.estado === "ASIGNADO",
     ).length;
     return {
       totalLocales: locales.length,
@@ -226,7 +233,7 @@ export function SuperadminConsole({
 
   const stickersDisponibles = useMemo(
     () => stickers.filter((s) => s.estado === "DISPONIBLE_STOCK"),
-    [stickers]
+    [stickers],
   );
 
   const localesFiltrados = useMemo(() => {
@@ -258,17 +265,22 @@ export function SuperadminConsole({
 
   const localCredenciales = useMemo(
     () => locales.find((l) => l.id === localCredencialesId) ?? null,
-    [locales, localCredencialesId]
+    [locales, localCredencialesId],
   );
 
   const localStickers = useMemo(
     () => locales.find((l) => l.id === localStickersId) ?? null,
-    [locales, localStickersId]
+    [locales, localStickersId],
   );
 
   const localPlantilla = useMemo(
     () => locales.find((l) => l.id === localPlantillaId) ?? null,
-    [locales, localPlantillaId]
+    [locales, localPlantillaId],
+  );
+
+  const localQr = useMemo(
+    () => locales.find((l) => l.id === localQrId) ?? null,
+    [locales, localQrId],
   );
 
   function mostrarAviso(tipo: "ok" | "error", texto: string) {
@@ -293,7 +305,7 @@ export function SuperadminConsole({
       }
       mostrarAviso(
         "ok",
-        `Suscripción de ${local.nombre} extendida (+${meses} ${meses === 1 ? "mes" : "meses"}).`
+        `Suscripción de ${local.nombre} extendida (+${meses} ${meses === 1 ? "mes" : "meses"}).`,
       );
       router.refresh();
     } catch {
@@ -349,7 +361,7 @@ export function SuperadminConsole({
       setModalNuevoLocal(false);
       mostrarAviso(
         "ok",
-        `Local "${nlNombre.trim()}" creado junto con ${nlSlug}-adm y ${nlSlug}-ger.`
+        `Local "${nlNombre.trim()}" creado junto con ${nlSlug}-adm y ${nlSlug}-ger.`,
       );
       router.refresh();
     } catch {
@@ -363,7 +375,7 @@ export function SuperadminConsole({
   function abrirModalPlantilla(local: LocalAdminItem) {
     setLocalPlantillaId(local.id);
     const esCatalogo = PLANTILLAS_CATALOGO.some(
-      (p) => p.id === local.plantillaMenu
+      (p) => p.id === local.plantillaMenu,
     );
     if (esCatalogo) {
       setPlSelect(local.plantillaMenu);
@@ -391,7 +403,7 @@ export function SuperadminConsole({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ plantillaMenu: claveFinal }),
-        }
+        },
       );
       const data = await res.json();
       if (!res.ok) {
@@ -401,7 +413,7 @@ export function SuperadminConsole({
       setLocalPlantillaId(null);
       mostrarAviso(
         "ok",
-        `Plantilla de "${localPlantilla.nombre}" cambiada a ${obtenerNombrePlantilla(data.local.plantillaMenu)}.`
+        `Plantilla de "${localPlantilla.nombre}" cambiada a ${obtenerNombrePlantilla(data.local.plantillaMenu)}.`,
       );
       router.refresh();
     } catch {
@@ -428,7 +440,7 @@ export function SuperadminConsole({
     setCredCargando(true);
     try {
       const usuarioActual = localCredenciales?.usuarios.find(
-        (u) => u.id === usuarioSelId
+        (u) => u.id === usuarioSelId,
       );
       const payload: { username?: string; password?: string } = {};
       if (
@@ -447,7 +459,7 @@ export function SuperadminConsole({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-        }
+        },
       );
       const data = await res.json();
       if (!res.ok) {
@@ -457,7 +469,7 @@ export function SuperadminConsole({
       setLocalCredencialesId(null);
       mostrarAviso(
         "ok",
-        `Credenciales de "${data.usuario.username}" actualizadas. Sesiones previas revocadas (v${data.usuario.tokenVersion}).`
+        `Credenciales de "${data.usuario.username}" actualizadas. Sesiones previas revocadas (v${data.usuario.tokenVersion}).`,
       );
       router.refresh();
     } catch {
@@ -498,7 +510,7 @@ export function SuperadminConsole({
       setStickerSelId("");
       mostrarAviso(
         "ok",
-        `Sticker ${data.sticker.codigoSlug} asignado a ${localStickers.nombre} (${tipoAsignacion}).`
+        `Sticker ${data.sticker.codigoSlug} asignado a ${localStickers.nombre} (${tipoAsignacion}).`,
       );
       router.refresh();
     } catch {
@@ -524,7 +536,7 @@ export function SuperadminConsole({
       }
       mostrarAviso(
         "ok",
-        `Sticker ${codigo} marcado como DESACTIVADO (conservado en historial).`
+        `Sticker ${codigo} marcado como DESACTIVADO (conservado en historial).`,
       );
       router.refresh();
     } catch {
@@ -559,7 +571,7 @@ export function SuperadminConsole({
       setStCodigoManual("");
       mostrarAviso(
         "ok",
-        `${data.creados} sticker(s) agregado(s) al inventario en estado EN STOCK.`
+        `${data.creados} sticker(s) agregado(s) al inventario en estado EN STOCK.`,
       );
       router.refresh();
     } catch {
@@ -694,7 +706,9 @@ export function SuperadminConsole({
             <p className="text-2xl leading-8 font-semibold tracking-[-0.4px] text-[#FAFAFA] tabular-nums">
               {kpis.stickersAsignados}
             </p>
-            <p className="text-xs text-[#A1A1AA]">Activos en establecimientos</p>
+            <p className="text-xs text-[#A1A1AA]">
+              Activos en establecimientos
+            </p>
           </div>
         </article>
       </section>
@@ -827,7 +841,7 @@ export function SuperadminConsole({
                     localesFiltrados.map((local) => {
                       const badge = BADGE_SUSCRIPCION[local.estadoEfectivo];
                       const asignadosActivos = local.stickers.filter(
-                        (s) => s.estado === "ASIGNADO"
+                        (s) => s.estado === "ASIGNADO",
                       ).length;
                       const agotoGratis =
                         local.repuestosGratuitosUsados >=
@@ -855,7 +869,9 @@ export function SuperadminConsole({
                                 >
                                   <Palette className="h-3 w-3" />
                                   <span>
-                                    {obtenerNombrePlantilla(local.plantillaMenu)}
+                                    {obtenerNombrePlantilla(
+                                      local.plantillaMenu,
+                                    )}
                                   </span>
                                 </button>
                               </div>
@@ -936,7 +952,9 @@ export function SuperadminConsole({
                                 onClick={() => handleRenovar(local, 1)}
                                 className="cursor-pointer rounded-[10px] border border-[#27272A] bg-[#18181B] px-2.5 py-1.5 text-[13px] font-medium text-[#FAFAFA] transition-colors duration-150 hover:bg-[#27272A] disabled:opacity-50"
                               >
-                                {renovandoKey === `${local.id}-1` ? "…" : "+1 mes"}
+                                {renovandoKey === `${local.id}-1`
+                                  ? "…"
+                                  : "+1 mes"}
                               </button>
                               <button
                                 type="button"
@@ -944,7 +962,9 @@ export function SuperadminConsole({
                                 onClick={() => handleRenovar(local, 12)}
                                 className="cursor-pointer rounded-[10px] border border-[#27272A] bg-[#18181B] px-2.5 py-1.5 text-[13px] font-medium text-[#FAFAFA] transition-colors duration-150 hover:bg-[#27272A] disabled:opacity-50"
                               >
-                                {renovandoKey === `${local.id}-12` ? "…" : "+12m"}
+                                {renovandoKey === `${local.id}-12`
+                                  ? "…"
+                                  : "+12m"}
                               </button>
                               <button
                                 type="button"
@@ -953,7 +973,10 @@ export function SuperadminConsole({
                                 aria-label={`Asignar plantilla de ${local.nombre}`}
                                 className="inline-flex cursor-pointer items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#18181B] hover:text-[#FAFAFA]"
                               >
-                                <Palette className="h-4 w-4" strokeWidth={1.75} />
+                                <Palette
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                />
                               </button>
                               <button
                                 type="button"
@@ -962,7 +985,10 @@ export function SuperadminConsole({
                                 aria-label={`Restablecer clave de ${local.nombre}`}
                                 className="inline-flex cursor-pointer items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#18181B] hover:text-[#FAFAFA]"
                               >
-                                <KeyRound className="h-4 w-4" strokeWidth={1.75} />
+                                <KeyRound
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                />
                               </button>
                               <button
                                 type="button"
@@ -972,6 +998,22 @@ export function SuperadminConsole({
                                 className="inline-flex cursor-pointer items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#18181B] hover:text-[#FAFAFA]"
                               >
                                 <Nfc className="h-4 w-4" strokeWidth={1.75} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setLocalQrId(local.id)}
+                                title="Gestionar código QR único"
+                                aria-label={`Gestionar QR único de ${local.nombre}`}
+                                className={`inline-flex cursor-pointer items-center justify-center rounded-[10px] border p-2 transition-colors duration-150 ${
+                                  local.accesoQrActivo
+                                    ? "border-[#4ADE80]/40 bg-[#0A2615] text-[#4ADE80] hover:bg-[#0F351E]"
+                                    : "border-[#27272A] bg-[#111113] text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#FAFAFA]"
+                                }`}
+                              >
+                                <QrCode
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                />
                               </button>
                             </div>
                           </td>
@@ -1099,7 +1141,9 @@ export function SuperadminConsole({
                             {st.localNombre ? (
                               <span>{st.localNombre}</span>
                             ) : (
-                              <span className="text-[#7C7C84]">Sin asignar</span>
+                              <span className="text-[#7C7C84]">
+                                Sin asignar
+                              </span>
                             )}
                           </td>
                           <td className="px-4 py-3.5 align-middle whitespace-nowrap">
@@ -1372,7 +1416,7 @@ export function SuperadminConsole({
                     const id = e.target.value;
                     setUsuarioSelId(id);
                     const found = localCredenciales.usuarios.find(
-                      (u) => u.id === id
+                      (u) => u.id === id,
                     );
                     setCredUsername(found?.username ?? "");
                   }}
@@ -1393,7 +1437,9 @@ export function SuperadminConsole({
                 <input
                   type="text"
                   value={credUsername}
-                  onChange={(e) => setCredUsername(e.target.value.toLowerCase())}
+                  onChange={(e) =>
+                    setCredUsername(e.target.value.toLowerCase())
+                  }
                   className="rounded-[10px] border border-[#27272A] bg-[#09090B] px-3 py-2 font-mono text-sm text-[#FAFAFA] focus:border-[#52525B] focus:outline-none"
                 />
               </label>
@@ -1500,7 +1546,7 @@ export function SuperadminConsole({
                       value={tipoAsignacion}
                       onChange={(e) =>
                         setTipoAsignacion(
-                          e.target.value as TipoAsignacionSticker
+                          e.target.value as TipoAsignacionSticker,
                         )
                       }
                       className="rounded-[10px] border border-[#27272A] bg-[#111113] px-3 py-2 text-xs text-[#FAFAFA] focus:border-[#52525B] focus:outline-none"
@@ -1642,7 +1688,10 @@ export function SuperadminConsole({
               </button>
             </div>
 
-            <form onSubmit={handleCrearStickers} className="flex flex-col gap-4">
+            <form
+              onSubmit={handleCrearStickers}
+              className="flex flex-col gap-4"
+            >
               {stModo === "lote" ? (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="flex flex-col gap-1.5">
@@ -1667,7 +1716,9 @@ export function SuperadminConsole({
                       type="text"
                       required
                       value={stPrefijo}
-                      onChange={(e) => setStPrefijo(e.target.value.toLowerCase())}
+                      onChange={(e) =>
+                        setStPrefijo(e.target.value.toLowerCase())
+                      }
                       className="rounded-[10px] border border-[#27272A] bg-[#09090B] px-3 py-2 font-mono text-sm text-[#FAFAFA] focus:border-[#52525B] focus:outline-none"
                     />
                   </label>
@@ -1837,6 +1888,15 @@ export function SuperadminConsole({
             </form>
           </div>
         </div>
+      )}
+
+      {/* ==================== MODAL 6: CÓDIGO QR ÚNICO ==================== */}
+      {localQr && (
+        <ModalQrSuperadmin
+          local={localQr}
+          onClose={() => setLocalQrId(null)}
+          onSuccess={(texto) => mostrarAviso("ok", texto)}
+        />
       )}
     </div>
   );

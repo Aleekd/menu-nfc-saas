@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Playfair_Display } from "next/font/google";
 import { Coffee, Search, Sparkles, X } from "lucide-react";
 import type { MenuPublicoProducto, MenuPublicoProps } from "../types";
+import { RedesSocialesMenu } from "../RedesSocialesMenu";
 
 const playfair = Playfair_Display({
   subsets: ["latin"],
@@ -444,7 +445,12 @@ export function PlantillaCafeteria({
             ))
           )}
         </main>
-
+<RedesSocialesMenu
+  instagramUrl={local.instagramUrl}
+  facebookUrl={local.facebookUrl}
+  googleMapsUrl={local.googleMapsUrl}
+  variante={esOscuro ? "cafe-oscuro" : "cafe-blanco"}
+/>
         {/* 5. FOOTER EDITORIAL MINIMALISTA */}
         <footer className={`border-t px-4 py-6 text-center ${ui.border}`}>
           <p className={`text-xs font-medium ${ui.textMuted}`}>

@@ -6,6 +6,9 @@ export interface MenuPublicoLocal {
   nombre: string;
   temaMenu: TemaMenu;
   plantillaMenu: string;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  googleMapsUrl: string | null;
 }
 
 export interface MenuPublicoPromocion {

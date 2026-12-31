@@ -57,7 +57,7 @@ export default async function SuperadminPage() {
   const locales: LocalAdminItem[] = localesRaw.map((local) => {
     const resumen = evaluarSuscripcion(
       local.fechaVencimiento,
-      local.estadoSuscripcion
+      local.estadoSuscripcion,
     );
 
     return {
@@ -65,6 +65,8 @@ export default async function SuperadminPage() {
       nombre: local.nombre,
       slug: local.slug,
       plantillaMenu: local.plantillaMenu,
+      accesoQrActivo: local.accesoQrActivo,
+      codigoQr: local.codigoQr,
       estadoEfectivo: resumen.estadoEfectivo,
       etiquetaTiempo: resumen.etiquetaTiempo,
       fechaVencimientoIso: local.fechaVencimiento.toISOString(),

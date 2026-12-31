@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Nfc, Search, SearchX, Sparkles, X } from "lucide-react";
+import { RedesSocialesMenu } from "../RedesSocialesMenu";
 import type {
   MenuPublicoProducto,
   MenuPublicoProps,
@@ -506,6 +507,12 @@ export function PlantillaBarRestaurante({
             )}
           </div>
         </main>
+        <RedesSocialesMenu
+  instagramUrl={local.instagramUrl}
+  facebookUrl={local.facebookUrl}
+  googleMapsUrl={local.googleMapsUrl}
+  variante={esBlanco ? "bar-blanco" : "bar-oscuro"}
+/>
 
         {/* 5. PIE DE PÁGINA MÍNIMO */}
         <footer className={`border-t px-4 py-6 text-center ${ui.border}`}>
