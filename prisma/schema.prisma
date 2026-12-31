@@ -55,6 +55,7 @@ model Local {
   slug                      String            @unique
   nombre                    String
   temaMenu                  TemaMenu          @default(OSCURO)
+  plantillaMenu             String            @default("bar-restaurante")
   estadoSuscripcion         EstadoSuscripcion @default(ACTIVA)
   fechaVencimiento          DateTime
   stickersContratados       Int               @default(10)

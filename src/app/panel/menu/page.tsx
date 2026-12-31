@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Store } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { evaluarSuscripcion } from "@/lib/subscription";
 import {
   MenuManager,
   type CategoriaMenuItem,
@@ -10,6 +11,10 @@ import {
   type ProductoMenuItem,
   type PromocionMenuItem,
 } from "@/components/panel/MenuManager";
+import {
+  SelectorLocalSuperadmin,
+  type LocalCardSuperadmin,
+} from "@/components/panel/SelectorLocalSuperadmin";
 
 export const instant = false;
 
@@ -33,12 +38,19 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
   let localIdObjetivo: string | null = session.localId;
 
   if (esSuperadmin) {
-    localesDisponibles = await db.local.findMany({
+    const todosLocales = await db.local.findMany({
       orderBy: { creadoEn: "asc" },
-      select: { id: true, nombre: true, slug: true },
+      select: {
+        id: true,
+        nombre: true,
+        slug: true,
+        plantillaMenu: true,
+        estadoSuscripcion: true,
+        fechaVencimiento: true,
+      },
     });
 
-    if (localesDisponibles.length === 0) {
+    if (todosLocales.length === 0) {
       return (
         <section className="flex min-h-64 flex-col items-start justify-center gap-3 rounded-2xl border border-[#27272A] bg-[#111113] p-6 sm:p-8">
           <div className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#27272A] bg-[#18181B] text-[#A1A1AA]">
@@ -62,10 +74,39 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
     }
 
     const elegido = params.local
-      ? localesDisponibles.find((l) => l.slug === params.local)
+      ? todosLocales.find((l) => l.slug === params.local)
       : null;
 
-    localIdObjetivo = (elegido ?? localesDisponibles[0]).id;
+    // Si SUPERADMIN entra sin ?local= válido, muestra selector explícito
+    if (!elegido) {
+      const cards: LocalCardSuperadmin[] = todosLocales.map((l) => {
+        const res = evaluarSuscripcion(l.fechaVencimiento, l.estadoSuscripcion);
+        return {
+          id: l.id,
+          nombre: l.nombre,
+          slug: l.slug,
+          plantillaMenu: l.plantillaMenu,
+          estadoEfectivo: res.estadoEfectivo,
+          etiquetaTiempo: res.etiquetaTiempo,
+        };
+      });
+
+      return (
+        <SelectorLocalSuperadmin
+          destino="/panel/menu"
+          titulo="Elige un negocio para editar su Menú y Productos"
+          descripcion="Selecciona el establecimiento cuyas categorías, productos, promociones o tema deseas administrar."
+          locales={cards}
+        />
+      );
+    }
+
+    localesDisponibles = todosLocales.map(({ id, nombre, slug }) => ({
+      id,
+      nombre,
+      slug,
+    }));
+    localIdObjetivo = elegido.id;
   }
 
   if (!localIdObjetivo) {

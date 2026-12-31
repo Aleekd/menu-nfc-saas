@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -8,11 +9,14 @@ import {
   CheckCircle2,
   Clock,
   KeyRound,
+  LayoutDashboard,
   Loader2,
   Nfc,
+  Palette,
   Plus,
   Search,
   Store,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
 import type {
@@ -21,6 +25,11 @@ import type {
   RolUsuario,
   TipoAsignacionSticker,
 } from "@prisma/client";
+import {
+  PLANTILLAS_CATALOGO,
+  PLANTILLA_DEFAULT_ID,
+  obtenerNombrePlantilla,
+} from "@/lib/plantillas";
 
 export interface UsuarioAdminItem {
   id: string;
@@ -41,6 +50,7 @@ export interface LocalAdminItem {
   id: string;
   nombre: string;
   slug: string;
+  plantillaMenu: string;
   estadoEfectivo: EstadoSuscripcion;
   etiquetaTiempo: string;
   fechaVencimientoIso: string;
@@ -148,6 +158,8 @@ export function SuperadminConsole({
   const [nlNombre, setNlNombre] = useState("");
   const [nlSlug, setNlSlug] = useState("");
   const [nlSlugManual, setNlSlugManual] = useState(false);
+  const [nlPlantilla, setNlPlantilla] = useState(PLANTILLA_DEFAULT_ID);
+  const [nlPlantillaCustom, setNlPlantillaCustom] = useState("");
   const [nlMeses, setNlMeses] = useState("1");
   const [nlStickers, setNlStickers] = useState("10");
   const [nlPassAdm, setNlPassAdm] = useState("");
@@ -181,6 +193,13 @@ export function SuperadminConsole({
   const [stCodigoManual, setStCodigoManual] = useState("");
   const [stCargando, setStCargando] = useState(false);
   const [stError, setStError] = useState<string | null>(null);
+
+  // Modal 5: Asignar plantilla de menú a un local
+  const [localPlantillaId, setLocalPlantillaId] = useState<string | null>(null);
+  const [plSelect, setPlSelect] = useState(PLANTILLA_DEFAULT_ID);
+  const [plCustom, setPlCustom] = useState("");
+  const [plCargando, setPlCargando] = useState(false);
+  const [plError, setPlError] = useState<string | null>(null);
 
   // KPIs calculados en tiempo real
   const kpis = useMemo(() => {
@@ -218,7 +237,8 @@ export function SuperadminConsole({
       const okTexto =
         !q ||
         local.nombre.toLowerCase().includes(q) ||
-        local.slug.toLowerCase().includes(q);
+        local.slug.toLowerCase().includes(q) ||
+        local.plantillaMenu.toLowerCase().includes(q);
       return okEstado && okTexto;
     });
   }, [locales, busquedaLocal, filtroEstado]);
@@ -244,6 +264,11 @@ export function SuperadminConsole({
   const localStickers = useMemo(
     () => locales.find((l) => l.id === localStickersId) ?? null,
     [locales, localStickersId]
+  );
+
+  const localPlantilla = useMemo(
+    () => locales.find((l) => l.id === localPlantillaId) ?? null,
+    [locales, localPlantillaId]
   );
 
   function mostrarAviso(tipo: "ok" | "error", texto: string) {
@@ -283,6 +308,8 @@ export function SuperadminConsole({
     setNlNombre("");
     setNlSlug("");
     setNlSlugManual(false);
+    setNlPlantilla(PLANTILLA_DEFAULT_ID);
+    setNlPlantillaCustom("");
     setNlMeses("1");
     setNlStickers("10");
     setNlPassAdm("");
@@ -296,12 +323,18 @@ export function SuperadminConsole({
     setNlError(null);
     setNlCargando(true);
     try {
+      const plantillaFinal =
+        nlPlantilla === "__custom__"
+          ? nlPlantillaCustom.trim().toLowerCase()
+          : nlPlantilla;
+
       const res = await fetch("/api/admin/locales", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: nlNombre,
           slug: nlSlug,
+          plantillaMenu: plantillaFinal,
           mesesIniciales: Number(nlMeses),
           stickersContratados: Number(nlStickers),
           passwordAdmin: nlPassAdm,
@@ -323,6 +356,58 @@ export function SuperadminConsole({
       setNlError("Error de conexión con el servidor.");
     } finally {
       setNlCargando(false);
+    }
+  }
+
+  // --- Acción: Asignar plantilla de menú ---
+  function abrirModalPlantilla(local: LocalAdminItem) {
+    setLocalPlantillaId(local.id);
+    const esCatalogo = PLANTILLAS_CATALOGO.some(
+      (p) => p.id === local.plantillaMenu
+    );
+    if (esCatalogo) {
+      setPlSelect(local.plantillaMenu);
+      setPlCustom("");
+    } else {
+      setPlSelect("__custom__");
+      setPlCustom(local.plantillaMenu);
+    }
+    setPlError(null);
+  }
+
+  async function handleGuardarPlantilla(e: React.FormEvent) {
+    e.preventDefault();
+    if (!localPlantilla) return;
+    setPlError(null);
+    setPlCargando(true);
+
+    const claveFinal =
+      plSelect === "__custom__" ? plCustom.trim().toLowerCase() : plSelect;
+
+    try {
+      const res = await fetch(
+        `/api/admin/locales/${localPlantilla.id}/plantilla`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ plantillaMenu: claveFinal }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setPlError(data.error ?? "No se pudo actualizar la plantilla.");
+        return;
+      }
+      setLocalPlantillaId(null);
+      mostrarAviso(
+        "ok",
+        `Plantilla de "${localPlantilla.nombre}" cambiada a ${obtenerNombrePlantilla(data.local.plantillaMenu)}.`
+      );
+      router.refresh();
+    } catch {
+      setPlError("Error de conexión con el servidor.");
+    } finally {
+      setPlCargando(false);
     }
   }
 
@@ -665,7 +750,7 @@ export function SuperadminConsole({
               <input
                 type="search"
                 aria-label="Buscar por nombre o slug"
-                placeholder="Buscar por nombre o slug…"
+                placeholder="Buscar por nombre, slug o plantilla…"
                 value={busquedaLocal}
                 onChange={(e) => setBusquedaLocal(e.target.value)}
                 className="w-full rounded-[10px] border border-[#27272A] bg-[#111113] py-2 pr-3 pl-9 text-sm text-[#FAFAFA] placeholder:text-[#7C7C84] transition-colors duration-150 focus:border-[#52525B] focus:ring-1 focus:ring-[#52525B] focus:outline-none"
@@ -712,7 +797,7 @@ export function SuperadminConsole({
                 <thead>
                   <tr className="border-b border-[#27272A]">
                     <th className="px-4 py-3 text-xs font-medium text-[#A1A1AA]">
-                      Local
+                      Local y Plantilla
                     </th>
                     <th className="px-4 py-3 text-xs font-medium text-[#A1A1AA]">
                       Suscripción
@@ -754,13 +839,26 @@ export function SuperadminConsole({
                           className="transition-colors duration-150 hover:bg-[#18181B]"
                         >
                           <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                            <div className="flex flex-col gap-0.5">
+                            <div className="flex flex-col items-start gap-1">
                               <span className="text-[15px] leading-5 font-semibold text-[#FAFAFA]">
                                 {local.nombre}
                               </span>
-                              <span className="font-mono text-xs text-[#A1A1AA]">
-                                {local.slug}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono text-xs text-[#A1A1AA]">
+                                  {local.slug}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => abrirModalPlantilla(local)}
+                                  title="Cambiar plantilla de menú"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#27272A] bg-[#09090B] px-1.5 py-0.5 font-mono text-[11px] text-[#A1A1AA] transition-colors hover:border-[#52525B] hover:text-[#FAFAFA]"
+                                >
+                                  <Palette className="h-3 w-3" />
+                                  <span>
+                                    {obtenerNombrePlantilla(local.plantillaMenu)}
+                                  </span>
+                                </button>
+                              </div>
                             </div>
                           </td>
 
@@ -810,6 +908,28 @@ export function SuperadminConsole({
 
                           <td className="px-4 py-3.5 text-right align-middle whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1.5">
+                              <Link
+                                href={`/panel?local=${encodeURIComponent(local.slug)}`}
+                                title="Abrir Dashboard del local"
+                                aria-label={`Abrir Dashboard de ${local.nombre}`}
+                                className="inline-flex items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#18181B] hover:text-[#FAFAFA]"
+                              >
+                                <LayoutDashboard
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                />
+                              </Link>
+                              <Link
+                                href={`/panel/menu?local=${encodeURIComponent(local.slug)}`}
+                                title="Editar Menú y Productos del local"
+                                aria-label={`Editar menú de ${local.nombre}`}
+                                className="inline-flex items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#18181B] hover:text-[#FAFAFA]"
+                              >
+                                <UtensilsCrossed
+                                  className="h-4 w-4"
+                                  strokeWidth={1.75}
+                                />
+                              </Link>
                               <button
                                 type="button"
                                 disabled={renovandoKey === `${local.id}-1`}
@@ -825,6 +945,15 @@ export function SuperadminConsole({
                                 className="cursor-pointer rounded-[10px] border border-[#27272A] bg-[#18181B] px-2.5 py-1.5 text-[13px] font-medium text-[#FAFAFA] transition-colors duration-150 hover:bg-[#27272A] disabled:opacity-50"
                               >
                                 {renovandoKey === `${local.id}-12` ? "…" : "+12m"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => abrirModalPlantilla(local)}
+                                title="Asignar plantilla de menú"
+                                aria-label={`Asignar plantilla de ${local.nombre}`}
+                                className="inline-flex cursor-pointer items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#A1A1AA] transition-colors duration-150 hover:bg-[#18181B] hover:text-[#FAFAFA]"
+                              >
+                                <Palette className="h-4 w-4" strokeWidth={1.75} />
                               </button>
                               <button
                                 type="button"
@@ -1014,8 +1143,8 @@ export function SuperadminConsole({
 
       {/* ==================== MODAL 1: NUEVO LOCAL ==================== */}
       {modalNuevoLocal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090B]/80 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#111113] p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#09090B]/80 p-4">
+          <div className="my-auto w-full max-w-md rounded-2xl border border-[#27272A] bg-[#111113] p-6 shadow-2xl">
             <header className="mb-5 flex items-center justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold text-[#FAFAFA]">
@@ -1037,12 +1166,12 @@ export function SuperadminConsole({
             <form onSubmit={handleCrearLocal} className="flex flex-col gap-4">
               <label className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-[#FAFAFA]">
-                  Nombre del bar / restaurante
+                  Nombre del bar / restaurante / cafetería
                 </span>
                 <input
                   type="text"
                   required
-                  placeholder="ej. Michelineees"
+                  placeholder="ej. Café Bruma"
                   value={nlNombre}
                   onChange={(e) => {
                     setNlNombre(e.target.value);
@@ -1059,7 +1188,7 @@ export function SuperadminConsole({
                 <input
                   type="text"
                   required
-                  placeholder="ej. mich"
+                  placeholder="ej. cafe-bruma"
                   value={nlSlug}
                   onChange={(e) => {
                     setNlSlugManual(true);
@@ -1073,6 +1202,44 @@ export function SuperadminConsole({
                   </span>
                 )}
               </label>
+
+              <label className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-[#FAFAFA]">
+                  Plantilla de menú público
+                </span>
+                <select
+                  value={nlPlantilla}
+                  onChange={(e) => setNlPlantilla(e.target.value)}
+                  className="rounded-[10px] border border-[#27272A] bg-[#09090B] px-3 py-2 text-sm text-[#FAFAFA] focus:border-[#52525B] focus:outline-none"
+                >
+                  {PLANTILLAS_CATALOGO.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre} ({p.id})
+                    </option>
+                  ))}
+                  <option value="__custom__">
+                    Diseño personalizado (clave manual)…
+                  </option>
+                </select>
+              </label>
+
+              {nlPlantilla === "__custom__" && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#FAFAFA]">
+                    Clave de diseño personalizado
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="ej. custom-terraza-norte"
+                    value={nlPlantillaCustom}
+                    onChange={(e) =>
+                      setNlPlantillaCustom(e.target.value.toLowerCase())
+                    }
+                    className="rounded-[10px] border border-[#27272A] bg-[#09090B] px-3 py-2 font-mono text-sm text-[#FAFAFA] placeholder:text-[#7C7C84] focus:border-[#52525B] focus:outline-none"
+                  />
+                </label>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <label className="flex flex-col gap-1.5">
@@ -1551,6 +1718,126 @@ export function SuperadminConsole({
           </div>
         </div>
       )}
+
+      {/* ==================== MODAL 5: ASIGNAR PLANTILLA DE MENÚ ==================== */}
+      {localPlantilla && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#09090B]/80 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#27272A] bg-[#111113] p-6 shadow-2xl">
+            <header className="mb-5 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-semibold text-[#FAFAFA]">
+                  Plantilla de menú público
+                </h2>
+                <p className="text-xs text-[#A1A1AA]">
+                  {localPlantilla.nombre} · Control exclusivo de
+                  Superadministrador.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLocalPlantillaId(null)}
+                className="cursor-pointer rounded-md p-1.5 text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#FAFAFA]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <form
+              onSubmit={handleGuardarPlantilla}
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-2">
+                {PLANTILLAS_CATALOGO.map((p) => {
+                  const seleccionada = plSelect === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setPlSelect(p.id)}
+                      className={`flex cursor-pointer flex-col gap-1 rounded-xl border p-3.5 text-left transition-colors ${
+                        seleccionada
+                          ? "border-white bg-[#18181B]"
+                          : "border-[#27272A] bg-[#09090B] hover:border-[#52525B]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#FAFAFA]">
+                          {p.nombre}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#7C7C84]">
+                          {p.id}
+                        </span>
+                      </div>
+                      <span className="text-xs text-[#A1A1AA]">
+                        {p.descripcion}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setPlSelect("__custom__")}
+                  className={`flex cursor-pointer flex-col gap-1 rounded-xl border p-3.5 text-left transition-colors ${
+                    plSelect === "__custom__"
+                      ? "border-white bg-[#18181B]"
+                      : "border-[#27272A] bg-[#09090B] hover:border-[#52525B]"
+                  }`}
+                >
+                  <span className="text-sm font-semibold text-[#FAFAFA]">
+                    Diseño personalizado (clave manual)
+                  </span>
+                  <span className="text-xs text-[#A1A1AA]">
+                    Asigna un componente exclusivo registrado en registry.ts sin
+                    migrar la base de datos.
+                  </span>
+                </button>
+              </div>
+
+              {plSelect === "__custom__" && (
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#FAFAFA]">
+                    Clave de plantilla personalizada
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="ej. custom-terraza-norte"
+                    value={plCustom}
+                    onChange={(e) => setPlCustom(e.target.value.toLowerCase())}
+                    className="rounded-[10px] border border-[#27272A] bg-[#09090B] px-3 py-2 font-mono text-sm text-[#FAFAFA] placeholder:text-[#7C7C84] focus:border-[#52525B] focus:outline-none"
+                  />
+                </label>
+              )}
+
+              {plError && (
+                <div className="flex items-start gap-2 rounded-[10px] border border-[#EF4444]/40 bg-[#2A1215] px-3 py-2 text-xs text-[#FCA5A5]">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{plError}</span>
+                </div>
+              )}
+
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLocalPlantillaId(null)}
+                  className="cursor-pointer rounded-[10px] border border-[#27272A] px-4 py-2 text-sm text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#FAFAFA]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={plCargando}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-[10px] bg-white px-4 py-2 text-sm font-semibold text-[#09090B] hover:bg-[#E4E4E7] disabled:opacity-50"
+                >
+                  {plCargando && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Guardar plantilla</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
-} 
+}

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
+  ArrowLeftRight,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -53,11 +54,87 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+function SidebarNav({
+  itemsVisibles,
+  pathname,
+  esSuperadmin,
+  onNavigate,
+}: {
+  itemsVisibles: NavItem[];
+  pathname: string;
+  esSuperadmin: boolean;
+  onNavigate: () => void;
+}) {
+  const searchParams = useSearchParams();
+  const localParam = esSuperadmin ? searchParams.get("local") : null;
+
+  return (
+    <nav className="flex flex-col gap-1 p-4" aria-label="Secciones del panel">
+      {itemsVisibles.map((item) => {
+        const Icono = item.icon;
+        const activo =
+          item.href === "/panel"
+            ? pathname === "/panel"
+            : pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+        // Si SUPERADMIN está dentro de un negocio, conserva ?local= entre Dashboard y Menú
+        const preservaLocal =
+          Boolean(localParam) &&
+          (item.href === "/panel" || item.href === "/panel/menu");
+        const destino = preservaLocal
+          ? `${item.href}?local=${encodeURIComponent(localParam as string)}`
+          : item.href;
+
+        return (
+          <Link
+            key={item.href}
+            href={destino}
+            onClick={onNavigate}
+            aria-current={activo ? "page" : undefined}
+            className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left text-[13px] leading-[18px] font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#52525B] ${
+              activo
+                ? "border-[#27272A] bg-[#18181B] text-[#FAFAFA]"
+                : "border-transparent text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#FAFAFA]"
+            }`}
+          >
+            <Icono
+              aria-hidden="true"
+              className={`h-4 w-4 shrink-0 ${activo ? "text-[#FAFAFA]" : ""}`}
+              strokeWidth={1.75}
+            />
+            <span>{item.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function BotonCambiarNegocio({ pathname }: { pathname: string }) {
+  const searchParams = useSearchParams();
+  const localParam = searchParams.get("local");
+
+  if (!localParam || (pathname !== "/panel" && pathname !== "/panel/menu")) {
+    return null;
+  }
+
+  return (
+    <Link
+      href={pathname}
+      className="inline-flex shrink-0 items-center gap-2 rounded-[10px] border border-[#27272A] bg-[#111113] px-3 py-2 text-xs font-medium text-[#FAFAFA] transition-colors duration-150 hover:bg-[#18181B]"
+    >
+      <ArrowLeftRight className="h-3.5 w-3.5 text-[#A1A1AA]" strokeWidth={1.75} />
+      <span>Cambiar negocio</span>
+    </Link>
+  );
+}
+
 export function PanelShell({ session, children }: PanelShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [sidebarAbierto, setSidebarAbierto] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+
+  const esSuperadmin = session.rol === "SUPERADMIN";
 
   // Filtrado progresivo por rol (RN-06)
   const itemsVisibles = NAV_ITEMS.filter((item) =>
@@ -76,7 +153,6 @@ export function PanelShell({ session, children }: PanelShellProps) {
     setSaliendo(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
-      // Navegacion dura: limpia el client Router Cache y todo el estado de React
       window.location.assign("/login");
     } catch {
       setSaliendo(false);
@@ -102,7 +178,6 @@ export function PanelShell({ session, children }: PanelShellProps) {
           sidebarAbierto ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        {/* Zona superior + central */}
         <div className="flex flex-col">
           {/* Zona superior: Marca */}
           <div className="flex items-center justify-between gap-2 border-b border-[#27272A] px-4 py-6">
@@ -131,42 +206,14 @@ export function PanelShell({ session, children }: PanelShellProps) {
           </div>
 
           {/* Zona central: Navegación progresiva por rol */}
-          <nav
-            className="flex flex-col gap-1 p-4"
-            aria-label="Secciones del panel"
-          >
-            {itemsVisibles.map((item) => {
-              const Icono = item.icon;
-              const activo =
-                item.href === "/panel"
-                  ? pathname === "/panel"
-                  : pathname === item.href ||
-                    pathname.startsWith(`${item.href}/`);
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setSidebarAbierto(false)}
-                  aria-current={activo ? "page" : undefined}
-                  className={`flex w-full items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left text-[13px] leading-[18px] font-medium transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#52525B] ${
-                    activo
-                      ? "border-[#27272A] bg-[#18181B] text-[#FAFAFA]"
-                      : "border-transparent text-[#A1A1AA] hover:bg-[#18181B] hover:text-[#FAFAFA]"
-                  }`}
-                >
-                  <Icono
-                    aria-hidden="true"
-                    className={`h-4 w-4 shrink-0 ${
-                      activo ? "text-[#FAFAFA]" : ""
-                    }`}
-                    strokeWidth={1.75}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
+          <Suspense fallback={<div className="p-4" />}>
+            <SidebarNav
+              itemsVisibles={itemsVisibles}
+              pathname={pathname}
+              esSuperadmin={esSuperadmin}
+              onNavigate={() => setSidebarAbierto(false)}
+            />
+          </Suspense>
         </div>
 
         {/* Zona inferior fija al fondo: Perfil y salida */}
@@ -213,26 +260,38 @@ export function PanelShell({ session, children }: PanelShellProps) {
       <div className="flex min-w-0 flex-1 flex-col bg-[#09090B]">
         {/* Barra superior limpia */}
         <header className="border-b border-[#27272A] px-4 py-6 sm:px-8">
-          <div className="mx-auto flex max-w-5xl items-start gap-4 sm:items-center">
-            <button
-              type="button"
-              onClick={() => setSidebarAbierto(true)}
-              aria-label="Abrir menú lateral"
-              aria-controls="sidebar"
-              aria-expanded={sidebarAbierto}
-              className="mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#FAFAFA] transition-colors duration-150 hover:bg-[#18181B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#52525B] sm:mt-0 lg:hidden"
-            >
-              <Menu aria-hidden="true" className="h-4 w-4" strokeWidth={1.75} />
-            </button>
+          <div className="mx-auto flex max-w-5xl items-start justify-between gap-4 sm:items-center">
+            <div className="flex min-w-0 items-start gap-4 sm:items-center">
+              <button
+                type="button"
+                onClick={() => setSidebarAbierto(true)}
+                aria-label="Abrir menú lateral"
+                aria-controls="sidebar"
+                aria-expanded={sidebarAbierto}
+                className="mt-0.5 inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[10px] border border-[#27272A] bg-[#111113] p-2 text-[#FAFAFA] transition-colors duration-150 hover:bg-[#18181B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#52525B] sm:mt-0 lg:hidden"
+              >
+                <Menu
+                  aria-hidden="true"
+                  className="h-4 w-4"
+                  strokeWidth={1.75}
+                />
+              </button>
 
-            <div className="flex min-w-0 flex-col gap-1">
-              <h1 className="text-2xl leading-8 font-semibold tracking-[-0.4px] text-[#FAFAFA] text-balance">
-                {seccionActual.label}
-              </h1>
-              <p className="text-sm leading-5 text-[#A1A1AA] text-pretty">
-                {seccionActual.subtitle}
-              </p>
+              <div className="flex min-w-0 flex-col gap-1">
+                <h1 className="text-2xl leading-8 font-semibold tracking-[-0.4px] text-[#FAFAFA] text-balance">
+                  {seccionActual.label}
+                </h1>
+                <p className="text-sm leading-5 text-[#A1A1AA] text-pretty">
+                  {seccionActual.subtitle}
+                </p>
+              </div>
             </div>
+
+            {esSuperadmin && (
+              <Suspense fallback={null}>
+                <BotonCambiarNegocio pathname={pathname} />
+              </Suspense>
+            )}
           </div>
         </header>
 

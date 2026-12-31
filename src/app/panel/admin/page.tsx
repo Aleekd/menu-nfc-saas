@@ -64,6 +64,7 @@ export default async function SuperadminPage() {
       id: local.id,
       nombre: local.nombre,
       slug: local.slug,
+      plantillaMenu: local.plantillaMenu,
       estadoEfectivo: resumen.estadoEfectivo,
       etiquetaTiempo: resumen.etiquetaTiempo,
       fechaVencimientoIso: local.fechaVencimiento.toISOString(),
